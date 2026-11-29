@@ -1,74 +1,95 @@
 import { Resend } from "resend";
-import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
+import { contactSchema } from "@/lib/contact-form";
+import { reserveContactSend } from "@/lib/contact-rate-limit";
 
-// Environment variables validation
-if (!process.env.RESEND_API_KEY) {
-  throw new Error("Missing RESEND_API_KEY environment variable");
-}
-if (!process.env.RESEND_FROM) {
-  throw new Error("Missing RESEND_FROM environment variable");
-}
-if (!process.env.RESEND_TO) {
-  throw new Error("Missing RESEND_TO environment variable");
-}
+const maxBodyBytes = 32 * 1024;
 
-// Initialize Resend
-const resend = new Resend(process.env.RESEND_API_KEY);
+async function readContactBody(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) return { error: "Missing request body", status: 400 } as const;
 
-// Contact form schema for validation
-const ContactSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.email("Invalid email"),
-  message: z.string().min(1, "Message is required"),
-});
+  let size = 0;
+  let text = "";
+  const decoder = new TextDecoder("utf-8", { fatal: true });
 
-export async function POST(request: NextRequest) {
   try {
-    // Parse request body
-    const body = await request.json();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
 
-    // Validate with Zod schema
-    const validationResult = ContactSchema.safeParse(body);
-
-    if (!validationResult.success) {
-      return NextResponse.json(
-        {
-          error: "Validation failed",
-          details: validationResult.error.format(),
-        },
-        { status: 400 }
-      );
+      size += value.byteLength;
+      if (size > maxBodyBytes) {
+        return { error: "Request body too large", status: 413 } as const;
+      }
+      text += decoder.decode(value, { stream: true });
     }
+    const data: unknown = JSON.parse(text + decoder.decode());
+    return { data };
+  } catch {
+    return { error: "Invalid JSON request body", status: 400 } as const;
+  } finally {
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
 
-    const { name, email, message } = validationResult.data;
+export async function POST(request: Request) {
+  const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return Response.json({ error: "Expected application/json" }, { status: 415 });
+  }
+  if (Number(request.headers.get("content-length")) > maxBodyBytes) {
+    return Response.json({ error: "Request body too large" }, { status: 413 });
+  }
 
-    // Send email using Resend
-    const { error } = await resend.emails.send({
-      from: process.env.RESEND_FROM as string,
-      to: process.env.RESEND_TO as string,
+  const body = await readContactBody(request);
+  if ("error" in body) {
+    return Response.json({ error: body.error }, { status: body.status });
+  }
+
+  const submission = contactSchema.safeParse(body.data);
+  if (!submission.success) {
+    return Response.json({ error: "Validation failed" }, { status: 400 });
+  }
+
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM;
+  const to = process.env.RESEND_TO;
+  if (!apiKey || !from || !to) {
+    console.error("Contact email configuration is missing");
+    return Response.json({ error: "Contact form temporarily unavailable" }, { status: 503 });
+  }
+
+  let retryAfter: number;
+  try {
+    retryAfter = await reserveContactSend(request);
+  } catch {
+    console.error("Contact rate limiter unavailable");
+    return Response.json({ error: "Contact form temporarily unavailable" }, { status: 503 });
+  }
+  if (retryAfter > 0) {
+    return Response.json({ error: "Too many requests" }, {
+      status: 429,
+      headers: { "Retry-After": String(retryAfter) },
+    });
+  }
+
+  const { name, email, message } = submission.data;
+  try {
+    const { error } = await new Resend(apiKey).emails.send({
+      from,
+      to,
       subject: `Portfolio Contact: ${name}`,
       replyTo: email,
       text: `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`,
     });
 
-    if (error) {
-      console.error("Error sending email:", error);
-      return NextResponse.json(
-        { error: "Failed to send email" },
-        { status: 500 }
-      );
+    if (!error) {
+      return Response.json({ success: true, message: "Email sent successfully" });
     }
-
-    return NextResponse.json(
-      { success: true, message: "Email sent successfully" },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error("Error in contact API route:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    console.error("Contact email provider rejected the request", { code: error.name });
+  } catch {
+    console.error("Contact email provider request failed");
   }
+  return Response.json({ error: "Failed to send email" }, { status: 502 });
 }

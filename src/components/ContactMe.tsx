@@ -5,17 +5,7 @@ import { useInView, motion } from "framer-motion";
 import { sendContactEmail } from "@/lib/email-service";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-
-// Define Zod schema for form validation
-const ContactSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.email("Invalid email"),
-  message: z.string().min(1, "Message is required"),
-});
-
-// Type for the form data based on the schema
-type ContactFormValues = z.infer<typeof ContactSchema>;
+import { contactFieldLimits, contactSchema, type ContactFormData } from "@/lib/contact-form";
 
 // Form submission status types
 type FormStatus = "idle" | "submitting" | "success" | "error";
@@ -34,8 +24,8 @@ export default function ContactMe() {
     handleSubmit,
     reset,
     formState: { errors },
-  } = useForm<ContactFormValues>({
-    resolver: zodResolver(ContactSchema),
+  } = useForm<ContactFormData>({
+    resolver: zodResolver(contactSchema),
     defaultValues: {
       name: "",
       email: "",
@@ -44,30 +34,21 @@ export default function ContactMe() {
   });
 
   // Form submission handler
-  const onSubmit = async (data: ContactFormValues) => {
+  const onSubmit = async (data: ContactFormData) => {
     setFormStatus("submitting");
     setStatusMessage("Sending your message...");
 
-    try {
-      const success = await sendContactEmail(data);
-
-      if (success) {
-        setFormStatus("success");
-        setStatusMessage(
-          "Message sent successfully! I'll get back to you soon."
-        );
-        reset(); // Reset form fields on success
-      } else {
-        setFormStatus("error");
-        setStatusMessage(
-          "Failed to send message. Please try again or contact me directly."
-        );
-      }
-    } catch (error) {
-      console.error("Email sending failed:", error);
+    const result = await sendContactEmail(data);
+    if (result === "success") {
+      setFormStatus("success");
+      setStatusMessage("Message sent successfully! I'll get back to you soon.");
+      reset();
+    } else {
       setFormStatus("error");
       setStatusMessage(
-        "Failed to send message. Please try again or contact me directly."
+        result === "rate-limited"
+          ? "Too many messages. Please try again later or email me directly."
+          : "Failed to send message. Please try again or contact me directly."
       );
     }
   };
@@ -120,6 +101,7 @@ export default function ContactMe() {
               <input
                 type="text"
                 id="name"
+                maxLength={contactFieldLimits.name}
                 {...register("name")}
                 className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-md 
                        focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-800"
@@ -139,6 +121,7 @@ export default function ContactMe() {
               <input
                 type="email"
                 id="email"
+                maxLength={contactFieldLimits.email}
                 {...register("email")}
                 className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-md 
                        focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-800"
@@ -160,6 +143,7 @@ export default function ContactMe() {
               </label>
               <textarea
                 id="message"
+                maxLength={contactFieldLimits.message}
                 {...register("message")}
                 rows={5}
                 className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-md 
