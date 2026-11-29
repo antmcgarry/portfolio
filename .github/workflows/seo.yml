@@ -12,14 +12,26 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "24"
-          cache: pnpm
+      # This repository permits only actions owned by the repository owner.
+      - name: Check out the event commit
+        shell: bash
+        run: |
+          git init
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Set up Node.js and pnpm
+        shell: bash
+        env:
+          NODE_VERSION: "24.22.3"
+          NODE_SHA256: 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
+        run: |
+          archive="node-v${NODE_VERSION}-linux-x64.tar.xz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" "https://nodejs.org/dist/v${NODE_VERSION}/$archive"
+          printf '%s  %s\n' "$NODE_SHA256" "$RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          node_bin="$RUNNER_TEMP/node-v${NODE_VERSION}-linux-x64/bin"
+          PATH="$node_bin:$PATH" corepack enable pnpm
+          printf '%s\n' "$node_bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit
       - run: pnpm lint
