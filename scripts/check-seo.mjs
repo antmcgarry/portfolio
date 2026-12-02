@@ -83,6 +83,7 @@ try {
   const robots = await (await get("/robots.txt")).text();
   assert.match(robots, /User-Agent: \*/i);
   assert.match(robots, /Allow: \/(?:\r?\n|$)/);
+  assert.ok(robots.split(/\r?\n/).includes("Allow: /api/resume$"));
   assert.match(robots, /Disallow: \/api\//);
   assert.ok(robots.includes(`Sitemap: ${canonical}sitemap.xml`));
   const sitemap = await (await get("/sitemap.xml")).text();
@@ -98,9 +99,24 @@ try {
     assert.equal(bytes.readUInt32BE(16), 1200);
     assert.equal(bytes.readUInt32BE(20), 630);
   }
+  let resumeBytes;
+  for (const path of ["/api/resume", "/documents/anthony-mcgarry-cv.pdf"]) {
+    const pdf = await fetch(new URL(path, origin), { signal: AbortSignal.timeout(15000) });
+    assert.equal(pdf.status, 200, `${path} should return 200`);
+    assert.match(pdf.headers.get("content-type") ?? "", /^application\/pdf\b/i);
+    assert.equal(pdf.headers.get("x-robots-tag"), "noindex");
+    if (path === "/api/resume") {
+      assert.match(pdf.headers.get("content-disposition") ?? "", /^attachment\b/i);
+    }
+    const bytes = Buffer.from(await pdf.arrayBuffer());
+    assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
+    if (resumeBytes) assert.deepEqual(bytes, resumeBytes);
+    resumeBytes = bytes;
+  }
+
   await get("/favicon.ico");
   await get("/images/me.png");
-  console.log(`SEO checks passed for ${origin}: metadata, canonical, profile graph, navigation, robots, sitemap and social images.`);
+  console.log(`SEO checks passed for ${origin}: metadata, canonical, profile graph, navigation, robots, sitemap, social images and CV indexing.`);
 } finally {
   server?.kill();
 }
