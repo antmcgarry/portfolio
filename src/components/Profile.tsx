@@ -24,6 +24,7 @@ type Meteor = {
 
 const ShootingStarsBackground = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const setPlaybackRef = useRef<((playing: boolean) => void) | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
 
   useEffect(() => {
@@ -40,6 +41,7 @@ const ShootingStarsBackground = () => {
     let previousTime = 0;
     let elapsed = 0;
     let nextMeteor = 0.35;
+    let playing = true;
     let inView = true;
     let background: CanvasGradient;
 
@@ -52,7 +54,7 @@ const ShootingStarsBackground = () => {
         // Leave the text area quieter than the edges of the sky.
         const central = star.x > width * 0.18 && star.x < width * 0.82
           && star.y > height * 0.28 && star.y < height * 0.72;
-        const twinkle = isPlaying && !motionPreference.matches
+        const twinkle = !motionPreference.matches
           ? 0.8 + Math.sin(elapsed * 0.7 + star.phase) * 0.2
           : 1;
         ctx.fillStyle = `rgba(210, 226, 255, ${star.alpha * twinkle * (central ? 0.35 : 1)})`;
@@ -138,9 +140,14 @@ const ShootingStarsBackground = () => {
     const updatePlayback = () => {
       cancelAnimationFrame(frame);
       previousTime = 0;
-      if (isPlaying && !document.hidden && inView) {
+      if (playing && !document.hidden && inView) {
         frame = requestAnimationFrame(animate);
       }
+    };
+
+    setPlaybackRef.current = (nextPlaying) => {
+      playing = nextPlaying;
+      updatePlayback();
     };
 
     resize();
@@ -152,14 +159,18 @@ const ShootingStarsBackground = () => {
     });
     visibilityObserver.observe(canvas);
     document.addEventListener("visibilitychange", updatePlayback);
-    updatePlayback();
 
     return () => {
+      setPlaybackRef.current = null;
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
       document.removeEventListener("visibilitychange", updatePlayback);
     };
+  }, []);
+
+  useEffect(() => {
+    setPlaybackRef.current?.(isPlaying);
   }, [isPlaying]);
 
   return (
