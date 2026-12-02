@@ -24,7 +24,8 @@ type Meteor = {
 
 const ShootingStarsBackground = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [motionEnabled, setMotionEnabled] = useState(false);
+  const setPlaybackRef = useRef<((playing: boolean) => void) | null>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -40,6 +41,7 @@ const ShootingStarsBackground = () => {
     let previousTime = 0;
     let elapsed = 0;
     let nextMeteor = 0.35;
+    let playing = true;
     let inView = true;
     let background: CanvasGradient;
 
@@ -52,7 +54,9 @@ const ShootingStarsBackground = () => {
         // Leave the text area quieter than the edges of the sky.
         const central = star.x > width * 0.18 && star.x < width * 0.82
           && star.y > height * 0.28 && star.y < height * 0.72;
-        const twinkle = (motionPreference.matches && !motionEnabled) ? 1 : 0.8 + Math.sin(elapsed * 0.7 + star.phase) * 0.2;
+        const twinkle = !motionPreference.matches
+          ? 0.8 + Math.sin(elapsed * 0.7 + star.phase) * 0.2
+          : 1;
         ctx.fillStyle = `rgba(210, 226, 255, ${star.alpha * twinkle * (central ? 0.35 : 1)})`;
         ctx.beginPath();
         ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
@@ -136,12 +140,14 @@ const ShootingStarsBackground = () => {
     const updatePlayback = () => {
       cancelAnimationFrame(frame);
       previousTime = 0;
-      if ((!motionPreference.matches || motionEnabled) && !document.hidden && inView) {
+      if (playing && !document.hidden && inView) {
         frame = requestAnimationFrame(animate);
-      } else if (motionPreference.matches && !motionEnabled) {
-        meteors = [];
-        draw();
       }
+    };
+
+    setPlaybackRef.current = (nextPlaying) => {
+      playing = nextPlaying;
+      updatePlayback();
     };
 
     resize();
@@ -153,32 +159,34 @@ const ShootingStarsBackground = () => {
     });
     visibilityObserver.observe(canvas);
     document.addEventListener("visibilitychange", updatePlayback);
-    motionPreference.addEventListener("change", updatePlayback);
-    updatePlayback();
 
     return () => {
+      setPlaybackRef.current = null;
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
       document.removeEventListener("visibilitychange", updatePlayback);
-      motionPreference.removeEventListener("change", updatePlayback);
     };
-  }, [motionEnabled]);
+  }, []);
+
+  useEffect(() => {
+    setPlaybackRef.current?.(isPlaying);
+  }, [isPlaying]);
 
   return (
     <>
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 w-full h-full"
-    />
-    <button
-      type="button"
-      onClick={() => setMotionEnabled((enabled) => !enabled)}
-      className="hidden motion-reduce:block absolute bottom-6 right-6 z-20 rounded-md border border-slate-600 bg-slate-900/70 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
-    >
-      {motionEnabled ? "Use system motion setting" : "Play meteors"}
-    </button>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      />
+      <button
+        type="button"
+        onClick={() => setIsPlaying((playing) => !playing)}
+        className="absolute bottom-6 right-6 z-20 rounded-md border border-slate-600 bg-slate-900/70 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
+      >
+        {isPlaying ? "Pause meteors" : "Play meteors"}
+      </button>
     </>
   );
 };
