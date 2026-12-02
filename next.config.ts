@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       ],
+    }, {
+      source: "/api/resume",
+      headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+    }, {
+      source: "/documents/anthony-mcgarry-cv.pdf",
+      headers: [{ key: "X-Robots-Tag", value: "noindex" }],
     }];
   },
 };
