@@ -36,8 +36,8 @@ importers:
         specifier: ^5.5.0
         version: 5.5.0(react@19.3.1)
       react-scroll-parallax:
-        specifier: ^3.4.5
-        version: 3.4.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^3.5.0
+        version: 3.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       resend:
         specifier: ^6.35.0
         version: 6.35.0
@@ -1772,12 +1772,12 @@ packages:
   react-is@16.13.1:
     resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
 
-  react-scroll-parallax@3.4.5:
-    resolution: {integrity: sha512-4NLZQ8cZEUyxoA95DfrXWneOOUSFrFmpM0dZNzMErmuJ0LzY+CCw8Xw0hqB6xxHWxNknfs46AozyIPSWkZeucA==}
+  react-scroll-parallax@3.5.0:
+    resolution: {integrity: sha512-cUyBTFfTMA/4jweZB4j06LQnUQdZlGgVKX2hmZ5a/BuHZsnp85MEo6ygD2otCQH734VJ9xXPVZ3WfiAiF2TesQ==}
     engines: {node: '>=10'}
     peerDependencies:
-      react: ^16.8.0-0 || >=17.0.1 || ^18.0.0
-      react-dom: ^16.8.0-0 || >=17.0.1 || ^18.0.0
+      react: ^16.8.0-0 || >=17.0.1 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0-0 || >=17.0.1 || ^18.0.0 || ^19.0.0
 
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
@@ -3837,7 +3837,7 @@ snapshots:
 
   react-is@16.13.1: {}
 
-  react-scroll-parallax@3.4.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-scroll-parallax@3.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       parallax-controller: 1.7.1
       react: 19.3.1
